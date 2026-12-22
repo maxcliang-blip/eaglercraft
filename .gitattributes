@@ -1,0 +1,2 @@
+split/bin/*.wasm filter=lfs diff=lfs merge=lfs -text
+split/bin/*.epk filter=lfs diff=lfs merge=lfs -text
