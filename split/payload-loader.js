@@ -64,12 +64,32 @@
 
   // ── Intercept wasm fetches ──
   // code-block-14.js fetches "classes.wasm?v=..." but we serve raw Wasm from bin/.
+  // Override window.__eaglerWasmUrl to point to an external host (e.g. GitHub Releases)
+  // if GitHub Pages LFS serving doesn't work for large Wasm files.
+  var wasmUrl = (typeof window.__eaglerWasmUrl === "string" && window.__eaglerWasmUrl)
+    ? window.__eaglerWasmUrl
+    : "bin/eag-inline-wasm-br.wasm";
+
   const originalFetch = window.fetch.bind(window);
   window.fetch = async function (input, init) {
     const url = typeof input === "string" ? input : String(input);
     if (url.indexOf("classes.wasm") !== -1 || url.indexOf("classes-jspi.wasm") !== -1 || url.indexOf("classes-lite.wasm") !== -1) {
-      const wasmPath = "bin/eag-inline-wasm-br.wasm";
-      const resp = await originalFetch(wasmPath, init);
+      const resp = await originalFetch(wasmUrl, init);
+      if (!resp.ok) {
+        throw new Error("Wasm fetch failed: HTTP " + resp.status + " for " + wasmUrl +
+          ". If using GitHub Pages, the file may be served as an LFS pointer. " +
+          "Host the Wasm externally (e.g. GitHub Releases) and set window.__eaglerWasmUrl before payload-loader.js loads.");
+      }
+      // Detect LFS pointer content (starts with "version https://git-lfs")
+      const ct = resp.headers.get("content-type") || "";
+      if (ct.indexOf("text") !== -1 || ct.indexOf("html") !== -1) {
+        const text = await resp.text();
+        if (text.indexOf("version https://git-lfs") === 0) {
+          throw new Error("Wasm fetch returned an LFS pointer file instead of the binary. " +
+            "GitHub Pages is not serving the LFS object correctly. " +
+            "Host the Wasm externally (e.g. GitHub Releases) and set window.__eaglerWasmUrl before payload-loader.js loads.");
+        }
+      }
       return new Response(resp.body, {
         status: resp.status,
         statusText: resp.statusText,
@@ -79,6 +99,9 @@
     if (url.indexOf("assets.epk") !== -1) {
       const epkPath = "bin/eag-inline-assets-br.wasm";
       const resp = await originalFetch(epkPath, init);
+      if (!resp.ok) {
+        throw new Error("Assets fetch failed: HTTP " + resp.status + " for " + epkPath);
+      }
       return new Response(resp.body, {
         status: resp.status,
         statusText: resp.statusText,
