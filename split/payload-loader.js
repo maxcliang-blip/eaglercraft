@@ -121,6 +121,18 @@
         headers: { "Content-Type": "application/octet-stream" }
       });
     }
+    if (url.indexOf("sounds-boot.epk") !== -1 || url.indexOf("sounds.epk") !== -1) {
+      const soundsPath = "bin/sounds.epk";
+      const resp = await originalFetch(soundsPath, init);
+      if (!resp.ok) {
+        throw new Error("Sounds fetch failed: HTTP " + resp.status + " for " + soundsPath);
+      }
+      return new Response(resp.body, {
+        status: resp.status,
+        statusText: resp.statusText,
+        headers: { "Content-Type": "application/octet-stream" }
+      });
+    }
     return originalFetch(input, init);
   };
 
