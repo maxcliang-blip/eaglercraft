@@ -57,15 +57,22 @@ end
 
 local cachedStorage = {}
 local lastScan = 0
+local lastPlayerPos = {x = 0, y = 0, z = 0}
 
 local function scanStorageBlocks()
     local now = timer.time()
-    if now - lastScan < 1.0 then return end
+    if now - lastScan < 2.0 then return end
     lastScan = now
-    cachedStorage = {}
 
     local px, py, pz = player.blockPos()
-    local r = 16
+    -- Only rescan if player moved significantly (>4 blocks)
+    if math.abs(px - lastPlayerPos.x) < 4 and math.abs(py - lastPlayerPos.y) < 4 and math.abs(pz - lastPlayerPos.z) < 4 then
+        return
+    end
+    lastPlayerPos.x, lastPlayerPos.y, lastPlayerPos.z = px, py, pz
+
+    cachedStorage = {}
+    local r = 10  -- reduced from 16 for fewer block checks
     for x = px - r, px + r do
         for y = math.max(-64, py - r), math.min(320, py + r) do
             for z = pz - r, pz + r do

@@ -36,6 +36,8 @@
     queue: [],           // { id, code } waiting for VM
     mods: Object.create(null),
     api: window.eaglerLuaApi || Object.create(null),
+    tickThrottle: 2,     -- run Lua onTick every N frames (2 = 30 FPS on 60Hz)
+    tickCounter: 0,
   };
 
   // ── Helpers for Emscripten heap strings ──────────────────────────────
@@ -306,6 +308,11 @@
 
   function callHook(name) {
     if (!window.eaglerLua.vm || !window.eaglerLua.loaded) return;
+    -- Throttle onTick to reduce main-thread load
+    if (name === "onTick") {
+      window.eaglerLua.tickCounter = (window.eaglerLua.tickCounter + 1) % window.eaglerLua.tickThrottle;
+      if (window.eaglerLua.tickCounter !== 0) return;
+    }
     var fn = window.eaglerLua.vm.global(name);
     if (typeof fn === "function") {
       try { window.eaglerLua.vm.call(name); } catch (e) {

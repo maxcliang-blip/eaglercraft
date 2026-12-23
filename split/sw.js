@@ -2,7 +2,8 @@
 const CACHE_NAME = "eaglercraft-26.2-v1";
 const RUNTIME_CACHE = "eaglercraft-26.2-runtime-v1";
 
-// Files to pre-cache on install
+// Files to pre-cache on install — small assets only (JS/CSS).
+// Large Wasm/EPK binaries are downloaded on-demand to avoid blocking startup.
 const PRECACHE_URLS = [
   "/split/",
   "/split/index.html",
@@ -18,14 +19,6 @@ const PRECACHE_URLS = [
   "/split/code-block-13.js",
   "/split/code-block-14.js",
   "/split/style-1.css",
-  "/split/bin/decoder.wasm",
-  "/split/bin/eag-inline-wasm-br.wasm.part.aa",
-  "/split/bin/eag-inline-wasm-br.wasm.part.ab",
-  "/split/bin/eag-inline-mesh-wasm-br.wasm",
-  "/split/bin/eag-inline-server-wasm-br.wasm",
-  "/split/bin/eag-inline-terrain-wasm-br.wasm",
-  "/split/bin/eag-inline-assets-br.wasm",
-  "/split/bin/sounds.epk"
 ];
 
 self.addEventListener("install", (event) => {
