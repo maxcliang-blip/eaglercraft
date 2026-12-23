@@ -79,13 +79,13 @@
       if (Module._lua_isstring(state, top)) {
         value = popString(Module, Module._lua_tolstring(state, top, 0));
       } else if (Module._lua_isnumber(state, top)) {
-        value = Module._lua_tonumber(state, top);
-      } else if (Module._lua_isnil(state, top)) {
+        value = Module._lua_tonumber_wrapper(state, top);
+      } else if (Module._lua_isnil_wrapper(state, top)) {
         value = null;
-      } else if (Module._lua_istable && Module._lua_istable(state, top)) {
+      } else if (Module._lua_istable_wrapper(state, top)) {
         value = readLuaTable(Module, state, top);
       }
-      Module._lua_pop(state, 1);
+      Module._lua_settop(state, -2);
       return value;
     }
 
@@ -125,10 +125,10 @@
           Module._lua_pushnil(state);
         }
       }
-      var err = Module._lua_pcall(state, args.length, 0, 0);
+      var err = Module._lua_pcall_wrapper(state, args.length, 0, 0);
       if (err !== 0) {
-        var errMsg = popString(Module, Module._lua_tostring(state, -1));
-        Module._lua_pop(state, 1);
+        var errMsg = popString(Module, Module._lua_tostring_wrapper(state, -1));
+        Module._lua_settop(state, -2);
         throw new Error("Lua call error: " + errMsg);
       }
     }
