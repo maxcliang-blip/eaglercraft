@@ -32,7 +32,47 @@
   "eag-inline-terrain-wasm-br": "eag-inline-terrain-wasm-br.wasm",
   "eag-inline-assets-br": "eag-inline-assets-br.wasm",
   "eag-inline-sounds": "sounds.epk"
-};
+  };
+
+  // Files split into chunks to stay under GitHub's 100 MB file limit.
+  var chunkedFiles = {
+  "eag-inline-wasm-br": [
+    "eag-inline-wasm-br.wasm.part.aa",
+    "eag-inline-wasm-br.wasm.part.ab"
+  ]
+  };
+
+  function fetchFile(url) {
+    return fetch(url).then(function (response) {
+      if (!response.ok) throw new Error("HTTP " + response.status + " for " + url);
+      return response.arrayBuffer();
+    });
+  }
+
+  function fetchChunks(id) {
+    var chunks = chunkedFiles[id];
+    var buffers = [];
+    var index = 0;
+    function next() {
+      if (index >= chunks.length) {
+        var total = 0;
+        for (var i = 0; i < buffers.length; i++) total += buffers[i].byteLength;
+        var combined = new Uint8Array(total);
+        var off = 0;
+        for (var i = 0; i < buffers.length; i++) {
+          combined.set(new Uint8Array(buffers[i]), off);
+          off += buffers[i].byteLength;
+        }
+        return combined;
+      }
+      return fetchFile("bin/" + chunks[index]).then(function (ab) {
+        buffers.push(ab);
+        index++;
+        return next();
+      });
+    }
+    return next();
+  }
 
   // Eagerly load all payloads except sounds (lazy) — asynchronously via fetch.
   // code-block-8.js awaits window.__eaglerPayloadsReady before accessing payloads.
@@ -42,10 +82,8 @@
       if (--pending === 0) resolve();
     }
     ["eag-inline-decoder","eag-inline-wasm-br","eag-inline-mesh-wasm-br","eag-inline-server-wasm-br","eag-inline-terrain-wasm-br","eag-inline-assets-br"].forEach(function (id) {
-      fetch("bin/" + outFileFor[id]).then(function (response) {
-        if (!response.ok) throw new Error("HTTP " + response.status + " for " + id);
-        return response.arrayBuffer();
-      }).then(function (ab) {
+      var loadPromise = chunkedFiles[id] ? fetchChunks(id) : fetchFile("bin/" + outFileFor[id]);
+      loadPromise.then(function (ab) {
         payloadBin[id] = new Uint8Array(ab);
         check();
       }).catch(function (err) {
