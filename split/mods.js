@@ -82,7 +82,7 @@
 
   async function loadMods() {
     try {
-      var resp = await fetch("mods/mods.json");
+      var resp = await fetch("./mods/mods.json");
       if (!resp.ok) {
         console.log("[Mods] No mods.json found, skipping mod load.");
         return;
