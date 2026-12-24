@@ -53,31 +53,33 @@
 	<!-- Mods toggle button script -->
 	<script>
 	(function () {
-	  var btn = document.getElementById("eagler-mod-toggle");
-	  var txt = document.getElementById("eagler-mod-toggle-text");
-	  var enabled = window.__eaglerModsEnabled === true;
-	  function setEnabled(e) {
-	    enabled = e;
-	    window.__eaglerModsEnabled = enabled;
-	    if (window.eaglerLua) window.eaglerLua.enabled = enabled;
+	  document.addEventListener("DOMContentLoaded", function () {
+	    var btn = document.getElementById("eagler-mod-toggle");
+	    var txt = document.getElementById("eagler-mod-toggle-text");
+	    if (!btn || !txt) return;
+	    var enabled = window.__eaglerModsEnabled === true;
+	    function setEnabled(e) {
+	      enabled = e;
+	      window.__eaglerModsEnabled = enabled;
+	      if (window.eaglerLua) window.eaglerLua.enabled = enabled;
+	      txt.textContent = enabled ? "ON" : "OFF";
+	      btn.style.borderColor = enabled ? "#0f0" : "#f00";
+	      btn.style.background = enabled ? "#030" : "#300";
+	      console.log("[Lua Mods] " + (enabled ? "ENABLED" : "DISABLED"));
+	      if (enabled && typeof window.__eaglerModRender === "function") {
+	        window.__eaglerModRender();
+	      }
+	    }
 	    txt.textContent = enabled ? "ON" : "OFF";
 	    btn.style.borderColor = enabled ? "#0f0" : "#f00";
 	    btn.style.background = enabled ? "#030" : "#300";
-	    console.log("[Lua Mods] " + (enabled ? "ENABLED" : "DISABLED"));
-	    if (enabled && typeof window.__eaglerModRender === "function") {
-	      window.__eaglerModRender();
-	    }
+	    btn.onclick = function () { setEnabled(!enabled); };
+	    window.addEventListener("keydown", function (e) {
+	      if (e.key === "F1" || e.key === "~") {
+	        setEnabled(!enabled);
+	      }
+	    });
 	  }
-	  txt.textContent = enabled ? "ON" : "OFF";
-	  btn.style.borderColor = enabled ? "#0f0" : "#f00";
-	  btn.style.background = enabled ? "#030" : "#300";
-	  btn.onclick = function () { setEnabled(!enabled); };
-	  // Keyboard shortcut: F1 to toggle mods
-	  window.addEventListener("keydown", function (e) {
-	    if (e.key === "F1" || e.key === "~") {
-	      setEnabled(!enabled);
-	    }
-	  });
 	})();
 	</script>
 </head>
