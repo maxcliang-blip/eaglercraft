@@ -201,35 +201,33 @@
 
   api.keys = Object.create(null);
 
-  var keyHandlers = Object.create(null);
+  var keyBindings = Object.create(null);
+  var keysPressed = Object.create(null);
+  var nextKeyId = 0;
+
+  window.addEventListener("keydown", function (e) {
+    keysPressed[e.key.toLowerCase()] = true;
+  });
+  window.addEventListener("keyup", function (e) {
+    keysPressed[e.key.toLowerCase()] = false;
+  });
 
   api.keys.bind = function (opts) {
-    var id = opts.id;
-    var key = opts.default;
-    keyHandlers[id] = opts;
+    var id = opts.id || ("key_" + ++nextKeyId);
+    var key = (opts.default || "").toLowerCase();
+    keyBindings[id] = { key: key, handler: opts.onPress };
     console.log("[Lua Mod] keys.bind:", opts.label, "key:", key);
 
-    // Actual keyboard listener
-    function onKey(e) {
-      if (e.key.toLowerCase() === key.toLowerCase()) {
-        if (e.type === "keydown" && opts.onPress) {
-          try { opts.onPress(); } catch (err) {
-            console.error("[Lua Mod] keys.onPress error:", err);
-          }
-        }
-        if (e.type === "keyup" && opts.onRelease) {
-          try { opts.onRelease(); } catch (err) {
-            console.error("[Lua Mod] keys.onRelease error:", err);
-          }
-        }
-      }
+    // Register the Lua handler as a global so we can call it via VM
+    if (opts.onPress && typeof opts.onPress === "function") {
+      var globalName = "__eagler_key_" + id;
+      window.eaglerLua.vm.setglobal(globalName, opts.onPress);
+      keyBindings[id]._globalName = globalName;
     }
+  };
 
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("keyup", onKey);
-
-    // Store for cleanup
-    opts._listener = onKey;
+  api.keys.isDown = function (key) {
+    return !!keysPressed[(key || "").toLowerCase()];
   };
 
   registerGlobal("keys", api.keys);
@@ -323,6 +321,22 @@
     var ctx = ensureCanvas();
     if (!ctx) return;
     ctx.clearRect(0, 0, gameCanvas.width, gameCanvas.height);
+
+    // Check key bindings and call Lua handlers through VM
+    if (window.eaglerLua && window.eaglerLua.vm && window.eaglerLua.loaded) {
+      for (var id in keyBindings) {
+        if (!Object.prototype.hasOwnProperty.call(keyBindings, id)) continue;
+        var kb = keyBindings[id];
+        if (keysPressed[kb.key] && kb.handler && kb._globalName) {
+          try {
+            window.eaglerLua.vm.call(kb._globalName);
+            keysPressed[kb.key] = false; // consume the key press
+          } catch (err) {
+            console.error("[Lua Mod] key handler error:", err);
+          }
+        }
+      }
+    }
 
     // Call onTick hook (throttled by caller)
     if (modCallbacks.onTick) {
