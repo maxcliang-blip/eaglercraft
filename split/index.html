@@ -41,10 +41,10 @@
 	  });
 	}
 	</script>
-	<!-- Mod HUD render loop -->
+	<!-- Mod HUD render loop (only runs when mods enabled) -->
 	<script>
 	(function modRenderLoop() {
-	  if (typeof window.__eaglerModRender === "function") {
+	  if (window.__eaglerModsEnabled && typeof window.__eaglerModRender === "function") {
 	    window.__eaglerModRender();
 	  }
 	  requestAnimationFrame(modRenderLoop);

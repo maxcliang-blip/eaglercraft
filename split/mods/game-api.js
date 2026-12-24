@@ -324,20 +324,24 @@
   window.__eaglerModRender = function () {
     var ctx = ensureCanvas();
     if (!ctx) return;
+
+    // Skip entirely if mods disabled or nothing to render
+    if (!window.__eaglerModsEnabled) return;
+    if (!window.eaglerLua || !window.eaglerLua.vm || !window.eaglerLua.loaded) return;
+    if (!modCallbacks.onTick && !activeScreen && !renderCallbacks.render && Object.keys(keyBindings).length === 0) return;
+
     ctx.clearRect(0, 0, gameCanvas.width, gameCanvas.height);
 
     // Check key bindings and call Lua handlers through VM
-    if (window.eaglerLua && window.eaglerLua.vm && window.eaglerLua.loaded) {
-      for (var id in keyBindings) {
-        if (!Object.prototype.hasOwnProperty.call(keyBindings, id)) continue;
-        var kb = keyBindings[id];
-        if (keysPressed[kb.key] && kb.handler && kb._globalName) {
-          try {
-            window.eaglerLua.vm.call(kb._globalName);
-            keysPressed[kb.key] = false; // consume the key press
-          } catch (err) {
-            console.error("[Lua Mod] key handler error:", err);
-          }
+    for (var id in keyBindings) {
+      if (!Object.prototype.hasOwnProperty.call(keyBindings, id)) continue;
+      var kb = keyBindings[id];
+      if (keysPressed[kb.key] && kb.handler && kb._globalName) {
+        try {
+          window.eaglerLua.vm.call(kb._globalName);
+          keysPressed[kb.key] = false; // consume the key press
+        } catch (err) {
+          console.error("[Lua Mod] key handler error:", err);
         }
       }
     }

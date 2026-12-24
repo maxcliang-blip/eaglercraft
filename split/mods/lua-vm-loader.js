@@ -36,7 +36,7 @@
     queue: [],           // { id, code } waiting for VM
     mods: Object.create(null),
     api: window.eaglerLuaApi || Object.create(null),
-    tickThrottle: 2,     -- run Lua onTick every N frames (2 = 30 FPS on 60Hz)
+    tickThrottle: 4,     -- run Lua onTick every N frames (4 = 15 FPS on 60Hz)
     tickCounter: 0,
   };
 
@@ -282,6 +282,7 @@
   // ── Script queueing & running ───────────────────────────────────────
 
   function loadScript(id, code) {
+    if (!window.eaglerLua.enabled) return;  -- mods disabled for performance
     if (window.eaglerLua.vm && window.eaglerLua.loaded) {
       runScript(id, code);
     } else {
@@ -307,7 +308,7 @@
   }
 
   function callHook(name) {
-    if (!window.eaglerLua.vm || !window.eaglerLua.loaded) return;
+    if (!window.eaglerLua.vm || !window.eaglerLua.loaded || !window.eaglerLua.enabled) return;
     -- Throttle onTick to reduce main-thread load
     if (name === "onTick") {
       window.eaglerLua.tickCounter = (window.eaglerLua.tickCounter + 1) % window.eaglerLua.tickThrottle;
