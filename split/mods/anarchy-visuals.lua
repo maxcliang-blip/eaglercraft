@@ -174,6 +174,11 @@ local menu = ui.screen({
 hud.add("anarchy_hud", function(ctx)
     if not player.exists() then return end
 
+    -- Open ClickGUI with M
+    if keys.wasPressed("m") then
+        ui.open(menu)
+    end
+
     -- A. Player ESP Boxes, Nametags & Tracers
     if isEnabled("playerEsp") or isEnabled("tracers") then
         local entities = world.entities(64) or {}
@@ -314,16 +319,6 @@ hud.add("anarchy_hud", function(ctx)
         end
     end
 end)
-
--- 3. Open ClickGUI with M
-keys.bind({
-    id = "open_anarchy_gui",
-    label = "Open Anarchy Visuals",
-    default = "m",
-    onPress = function()
-        ui.open(menu)
-    end
-})
 
 mod.info({
     id = "anarchy-visuals",

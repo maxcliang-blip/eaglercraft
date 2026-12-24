@@ -201,12 +201,13 @@
 
   api.keys = Object.create(null);
 
-  var keyBindings = Object.create(null);
   var keysPressed = Object.create(null);
-  var nextKeyId = 0;
+  var keysJustPressed = Object.create(null);
 
   window.addEventListener("keydown", function (e) {
-    keysPressed[e.key.toLowerCase()] = true;
+    var k = e.key.toLowerCase();
+    keysPressed[k] = true;
+    keysJustPressed[k] = true;
   });
   window.addEventListener("keyup", function (e) {
     keysPressed[e.key.toLowerCase()] = false;
@@ -217,17 +218,20 @@
     var key = (opts.default || "").toLowerCase();
     keyBindings[id] = { key: key, handler: opts.onPress };
     console.log("[Lua Mod] keys.bind:", opts.label, "key:", key);
-
-    // Register the Lua handler as a global so we can call it via VM
-    if (opts.onPress && typeof opts.onPress === "function") {
-      var globalName = "__eagler_key_" + id;
-      window.eaglerLua.vm.setglobal(globalName, opts.onPress);
-      keyBindings[id]._globalName = globalName;
-    }
+    console.log("[Lua Mod]   -> Use keys.isDown('" + key + "') in onTick to check");
   };
 
   api.keys.isDown = function (key) {
     return !!keysPressed[(key || "").toLowerCase()];
+  };
+
+  api.keys.wasPressed = function (key) {
+    var k = (key || "").toLowerCase();
+    if (keysJustPressed[k]) {
+      keysJustPressed[k] = false;
+      return true;
+    }
+    return false;
   };
 
   registerGlobal("keys", api.keys);
