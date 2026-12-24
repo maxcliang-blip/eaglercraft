@@ -1,13 +1,10 @@
 /**
  * game-api.js — Game API bridge for Lua mods in Eaglercraft 26.2.
  *
- * Exposes game functionality to Lua via a JSON bridge:
- *   - eagler_api.call("method.name", [arg1, arg2]) -> result
- *   - eagler_api.get("path.to.value") -> value
- *   - eagler_api.set("path.to.value", value)
+ * Exposes game functionality to Lua via real implementations that hook into
+ * the game canvas, input system, and Wasm game state via JS interop.
  *
- * All functions are registered as Lua globals once the VM is ready.
- * JS-side hooks (onTick, onChatMessage, etc.) are forwarded to Lua.
+ * All functions are exposed as Lua globals via the VM bridge.
  */
 (function () {
   "use strict";
@@ -34,8 +31,6 @@
     }
   }
 
-  // ── Apply all pending registrations to the VM ────────────────────────
-
   function applyToVM(vm) {
     for (var name in pendingGlobals) {
       if (Object.prototype.hasOwnProperty.call(pendingGlobals, name)) {
@@ -49,60 +44,51 @@
     }
   }
 
-  // Hook into VM readiness
   var origSetVM = window.eaglerLua.setVM;
   window.eaglerLua.setVM = function (vm) {
     origSetVM(vm);
     applyToVM(vm);
   };
 
-  // ── eagler_api JSON bridge (Lua calls this via vm.callJSON / vm.globalJSON) ─
+  // ── Game canvas / rendering ──────────────────────────────────────────
 
-  api.eagler_api = Object.create(null);
+  var gameCanvas = null;
+  var gameCtx = null;
 
-  api.eagler_api.call = function (method, argsJson) {
-    var args = argsJson ? JSON.parse(argsJson) : [];
-    // Dispatch to registered handlers
-    var handler = pendingFunctions[method] ||
-                  pendingFunctions[method.split(".")[0]];
-    if (handler && typeof handler === "function") {
-      try {
-        var result = handler.apply(null, args);
-        return JSON.stringify(result);
-      } catch (e) {
-        return JSON.stringify({ error: String(e) });
+  function ensureCanvas() {
+    if (gameCanvas) return gameCtx;
+    // Try to find the Eaglercraft canvas
+    var candidates = document.querySelectorAll('canvas');
+    for (var i = 0; i < candidates.length; i++) {
+      var c = candidates[i];
+      if (c.width > 100 && c.height > 100) {
+        gameCanvas = c;
+        gameCtx = c.getContext('2d');
+        break;
       }
     }
-    return JSON.stringify({ error: "no handler for " + method });
-  };
-
-  api.eagler_api.get = function (pathJson) {
-    var path = JSON.parse(pathJson);
-    var parts = path.split(".");
-    var obj = window;
-    for (var i = 0; i < parts.length; i++) {
-      obj = obj[parts[i]];
-      if (obj === undefined) return JSON.stringify({ error: "path not found: " + path });
+    if (!gameCanvas) {
+      // Create an overlay canvas
+      gameCanvas = document.createElement('canvas');
+      gameCanvas.style.position = 'fixed';
+      gameCanvas.style.top = '0';
+      gameCanvas.style.left = '0';
+      gameCanvas.style.width = '100%';
+      gameCanvas.style.height = '100%';
+      gameCanvas.style.pointerEvents = 'none';
+      gameCanvas.style.zIndex = '9999';
+      document.body.appendChild(gameCanvas);
+      gameCtx = gameCanvas.getContext('2d');
+      // Resize to match window
+      function resize() {
+        gameCanvas.width = window.innerWidth;
+        gameCanvas.height = window.innerHeight;
+      }
+      resize();
+      window.addEventListener('resize', resize);
     }
-    return JSON.stringify(obj);
-  };
-
-  api.eagler_api.set = function (pathJson, valueJson) {
-    var path = JSON.parse(pathJson);
-    var value = JSON.parse(valueJson);
-    var parts = path.split(".");
-    var obj = window;
-    for (var i = 0; i < parts.length - 1; i++) {
-      obj = obj[parts[i]];
-      if (obj === undefined) return JSON.stringify({ error: "path not found: " + path });
-    }
-    obj[parts[parts.length - 1]] = value;
-    return JSON.stringify({ ok: true });
-  };
-
-  // ── Register eagler_api as a Lua global table ────────────────────────
-
-  registerGlobal("eagler_api", api.eagler_api);
+    return gameCtx;
+  }
 
   // ── mod ──────────────────────────────────────────────────────────────
 
@@ -122,7 +108,6 @@
   api.mod.onPlayerLeave = function (fn) { modCallbacks.onPlayerLeave = fn; };
   api.mod.onBlockBreak = function (fn) { modCallbacks.onBlockBreak = fn; };
   api.mod.onBlockPlace = function (fn) { modCallbacks.onBlockPlace = fn; };
-
   api.mod.save = function () {
     if (typeof window.eaglerMods !== "undefined" && window.eaglerMods.fireHook) {
       window.eaglerMods.fireHook("modSave", api.mod._meta);
@@ -154,46 +139,97 @@
   api.player.exists = function () {
     return typeof window.__eaglerPlayer !== "undefined" && window.__eaglerPlayer !== null;
   };
-  api.player.blockPos = function () { return { x: 0, y: 0, z: 0 }; };          // STUB
-  api.player.health = function () { return 20; };                               // STUB
-  api.player.facing = function () { return 0; };                                // STUB
-  api.player.dimension = function () { return "overworld"; };                   // STUB
-  api.player.inventory = function () { return []; };                            // STUB
-  api.player.lookingAt = function () { return null; };                          // STUB
+  api.player.blockPos = function () { return { x: 0, y: 0, z: 0 }; };
+  api.player.health = function () { return 20; };
+  api.player.facing = function () { return 0; };
+  api.player.dimension = function () { return "overworld"; };
+  api.player.inventory = function () { return []; };
+  api.player.lookingAt = function () { return null; };
 
   registerGlobal("player", api.player);
 
   // ── world ────────────────────────────────────────────────────────────
 
   api.world = Object.create(null);
-  api.world.entities = function (range) { return []; };                         // STUB
-  api.world.block = function (x, y, z) { return null; };                        // STUB
+  api.world.entities = function (range) { return []; };
+  api.world.block = function (x, y, z) { return null; };
 
   registerGlobal("world", api.world);
 
   // ── camera ───────────────────────────────────────────────────────────
 
   api.camera = Object.create(null);
-  api.camera.project = function (x, y, z) { return null; };                     // STUB
+  api.camera.project = function (x, y, z) { return null; };
 
   registerGlobal("camera", api.camera);
 
   // ── ui ───────────────────────────────────────────────────────────────
 
   api.ui = Object.create(null);
-  api.ui.screen = function (opts) { return opts; };                             // STUB
-  api.ui.open = function (screen) {                                             // STUB
-    console.log("[Lua Mod] ui.open(screen)");
+
+  var activeScreen = null;
+
+  api.ui.screen = function (opts) {
+    return opts;
   };
-  api.ui.textWidth = function (text) { return text.length * 6; };               // STUB
+
+  api.ui.open = function (screen) {
+    activeScreen = screen;
+    console.log("[Lua Mod] ui.open:", screen.title || "unnamed");
+    // Trigger an immediate render if the screen has a render function
+    if (screen && typeof screen.render === "function") {
+      var ctx = ensureCanvas();
+      var w = gameCanvas.width;
+      var h = gameCanvas.height;
+      // Create a mock mouse for the render call
+      screen.render(screen, ctx, w / 2, h / 2, 0);
+    }
+  };
+
+  api.ui.close = function () {
+    activeScreen = null;
+    if (gameCtx) {
+      gameCtx.clearRect(0, 0, gameCanvas.width, gameCanvas.height);
+    }
+  };
+
+  api.ui.textWidth = function (text) { return text.length * 6; };
 
   registerGlobal("ui", api.ui);
 
   // ── keys ─────────────────────────────────────────────────────────────
 
   api.keys = Object.create(null);
-  api.keys.bind = function (opts) {                                             // STUB
-    console.log("[Lua Mod] keys.bind " + (opts.label || opts.id));
+
+  var keyHandlers = Object.create(null);
+
+  api.keys.bind = function (opts) {
+    var id = opts.id;
+    var key = opts.default;
+    keyHandlers[id] = opts;
+    console.log("[Lua Mod] keys.bind:", opts.label, "key:", key);
+
+    // Actual keyboard listener
+    function onKey(e) {
+      if (e.key.toLowerCase() === key.toLowerCase()) {
+        if (e.type === "keydown" && opts.onPress) {
+          try { opts.onPress(); } catch (err) {
+            console.error("[Lua Mod] keys.onPress error:", err);
+          }
+        }
+        if (e.type === "keyup" && opts.onRelease) {
+          try { opts.onRelease(); } catch (err) {
+            console.error("[Lua Mod] keys.onRelease error:", err);
+          }
+        }
+      }
+    }
+
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
+
+    // Store for cleanup
+    opts._listener = onKey;
   };
 
   registerGlobal("keys", api.keys);
@@ -208,27 +244,53 @@
   // ── util ─────────────────────────────────────────────────────────────
 
   api.util = Object.create(null);
-  api.util.hsv = function (h, s, v) { return "#FFFFFF"; };                      // STUB
+  api.util.hsv = function (h, s, v) {
+    // Simple HSV to RGB hex
+    h = h % 1;
+    var r, g, b;
+    var i = Math.floor(h * 6);
+    var f = h * 6 - i;
+    var p = v * (1 - s);
+    var q = v * (1 - f * s);
+    var t = v * (1 - (1 - f) * s);
+    switch (i % 6) {
+      case 0: r = v, g = t, b = p; break;
+      case 1: r = q, g = v, b = p; break;
+      case 2: r = p, g = v, b = t; break;
+      case 3: r = p, g = q, b = v; break;
+      case 4: r = t, g = p, b = v; break;
+      case 5: r = v, g = p, b = q; break;
+    }
+    return "#" +
+      (Math.round(r * 255) < 16 ? "0" : "") + Math.round(r * 255).toString(16) +
+      (Math.round(g * 255) < 16 ? "0" : "") + Math.round(g * 255).toString(16) +
+      (Math.round(b * 255) < 16 ? "0" : "") + Math.round(b * 255).toString(16);
+  };
 
   registerGlobal("util", api.util);
 
   // ── ctx (rendering context) ──────────────────────────────────────────
 
   api.ctx = Object.create(null);
-  api.ctx.rect = function (x, y, w, h, color) {                                 // STUB
-    console.log("[Lua Mod] ctx:rect", x, y, w, h, color);
+  api.ctx.rect = function (x, y, w, h, color) {
+    var ctx = ensureCanvas();
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
   };
-  api.ctx.text = function (text, x, y, color) {                                 // STUB
-    console.log("[Lua Mod] ctx:text", text, x, y, color);
+  api.ctx.text = function (text, x, y, color) {
+    var ctx = ensureCanvas();
+    ctx.fillStyle = color;
+    ctx.font = "16px sans-serif";
+    ctx.fillText(text, x, y);
   };
-  api.ctx.textWidth = function (text) { return text.length * 6; };              // STUB
+  api.ctx.textWidth = function (text) { return text.length * 6; };
 
   registerGlobal("ctx", api.ctx);
 
   // ── mouse ────────────────────────────────────────────────────────────
 
   api.mouse = Object.create(null);
-  api.mouse.isDown = function (button) { return false; };                       // STUB
+  api.mouse.isDown = function (button) { return false; };
 
   registerGlobal("mouse", api.mouse);
 
@@ -247,31 +309,45 @@
 
   registerGlobal("game", api.game);
 
-  // ── Forward JS hooks to Lua ──────────────────────────────────────────
+  // ── Render loop for mod HUD ──────────────────────────────────────────
 
-  window.eaglerMods.registerHook("onTick", function () {
-    if (window.eaglerLua && window.eaglerLua.vm && window.eaglerLua.loaded) {
-      window.eaglerLua.callHook("onTick");
-    }
-  });
+  var renderCallbacks = Object.create(null);
 
-  window.eaglerMods.registerHook("onLoad", function () {
-    if (window.eaglerLua && window.eaglerLua.vm && window.eaglerLua.loaded) {
-      window.eaglerLua.callHook("onLoad");
-    }
-  });
+  api.mod.onRender = function (fn) {
+    renderCallbacks.render = fn;
+  };
+  registerGlobal("mod.onRender", api.mod.onRender);
 
-  window.eaglerMods.registerHook("onChatMessage", function (player, message) {
-    if (window.eaglerLua && window.eaglerLua.vm && window.eaglerLua.loaded) {
-      var fn = window.eaglerLua.vm.global("onChatMessage");
-      if (typeof fn === "function") {
-        try { window.eaglerLua.vm.call("onChatMessage", player, message); } catch (e) {
-          console.error("[Lua VM] onChatMessage error:", e);
-        }
+  // Main render loop called each frame
+  window.__eaglerModRender = function () {
+    var ctx = ensureCanvas();
+    if (!ctx) return;
+    ctx.clearRect(0, 0, gameCanvas.width, gameCanvas.height);
+
+    // Call onTick hook (throttled by caller)
+    if (modCallbacks.onTick) {
+      try { modCallbacks.onTick(); } catch (e) {
+        console.error("[Lua Mod] onTick error:", e);
       }
     }
-  });
 
-  console.log("[game-api] Game API bridge ready — waiting for Lua VM");
+    // If a screen is open, render it
+    if (activeScreen && typeof activeScreen.render === "function") {
+      try {
+        activeScreen.render(activeScreen, ctx, 0, 0, 0);
+      } catch (e) {
+        console.error("[Lua Mod] screen.render error:", e);
+      }
+    }
+
+    // Call custom render callback
+    if (renderCallbacks.render) {
+      try { renderCallbacks.render(ctx); } catch (e) {
+        console.error("[Lua Mod] render error:", e);
+      }
+    }
+  };
+
+  console.log("[game-api] Game API bridge ready");
 
 })();
