@@ -1,0 +1,24 @@
+{
+  "mods": [
+    {
+      "id": "example",
+      "file": "example.lua",
+      "type": "lua",
+      "name": "Example Mod",
+      "version": "1.0.0",
+      "description": "A simple example mod written in Lua for Eaglercraft 26.2",
+      "author": "You",
+      "enabled": true
+    },
+    {
+      "id": "anarchy-visuals",
+      "file": "anarchy-visuals.lua",
+      "type": "lua",
+      "name": "Anarchy Visuals + ESP",
+      "version": "1.3.0",
+      "description": "ClickGUI menu, player ESP, tracers, chest/shulker ESP, arrayList, coords, armor/totems, target HUD, low health alert",
+      "author": "You",
+      "enabled": true
+    }
+  ]
+}
